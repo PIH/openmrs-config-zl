@@ -15,12 +15,17 @@
 <htmlform id="check-in-form" formUuid="660f4e34-b4c2-4666-bd9e-f7c07bac8190" formName="Checkin"
           formEncounterType="55a0d3ea-a4d7-4e88-8f01-5aceb2d3c61b" formVersion="4.0">
 
-    <!-- HAI-1323: SSPE and Cange show their own "type of visit" options, based on the visit location
-         (or, with no visit yet, the session location or its parent). Use velocity and/or/!, not &amp;&amp;:
-         macro values are substituted into the form unescaped. -->
+    <!-- ==========================================================================================
+         SITE-SPECIFIC "TYPE OF VISIT" LISTS (HAI-1323)
+         THE TYPE-OF-VISIT QUESTION BELOW HAS THREE VERSIONS: SSPE, CANGE, AND ALL OTHER SITES.
+         Which one shows is decided by the visit's location, or, when there is no visit yet, by the
+         session location; either may be the site's visit location or any location below it
+         (Location.isInHierarchy checks every ancestor).
+         Use velocity and/or/!, not &amp;&amp;: macro values are substituted into the form unescaped.
+         ========================================================================================== -->
     <macros>
-        <macro key="checkinSiteCange" value="(($visit and $visit.visit.location.uuid == '328f68e4-0370-102d-b0e3-001ec94a0cc1') or (!$visit and ($sessionContext.sessionLocation.uuid == '328f68e4-0370-102d-b0e3-001ec94a0cc1' or $sessionContext.sessionLocation.parentLocation.uuid == '328f68e4-0370-102d-b0e3-001ec94a0cc1')))"/>
-        <macro key="checkinSiteSspe" value="(($visit and $visit.visit.location.uuid == '209c84cf-4cd7-4908-a946-030499c1ff75') or (!$visit and ($sessionContext.sessionLocation.uuid == '209c84cf-4cd7-4908-a946-030499c1ff75' or $sessionContext.sessionLocation.parentLocation.uuid == '209c84cf-4cd7-4908-a946-030499c1ff75')))"/>
+        <macro key="checkinSiteCange" value="(($visit and $fn.location('328f68e4-0370-102d-b0e3-001ec94a0cc1').isInHierarchy($visit.visit.location, $fn.location('328f68e4-0370-102d-b0e3-001ec94a0cc1'))) or (!$visit and $fn.location('328f68e4-0370-102d-b0e3-001ec94a0cc1').isInHierarchy($sessionContext.sessionLocation, $fn.location('328f68e4-0370-102d-b0e3-001ec94a0cc1'))))"/>
+        <macro key="checkinSiteSspe" value="(($visit and $fn.location('209c84cf-4cd7-4908-a946-030499c1ff75').isInHierarchy($visit.visit.location, $fn.location('209c84cf-4cd7-4908-a946-030499c1ff75'))) or (!$visit and $fn.location('209c84cf-4cd7-4908-a946-030499c1ff75').isInHierarchy($sessionContext.sessionLocation, $fn.location('209c84cf-4cd7-4908-a946-030499c1ff75'))))"/>
     </macros>
 
     <!-- redirect to the check-in app upon save if we are in that context -->
@@ -93,7 +98,9 @@
                     <uimessage code="mirebalais.retrospectiveCheckin.visitType.label"/>
                 </h3>
 
-                <!-- SSPE -->
+                <!-- ==========================================================================
+                     START OF TYPE OF VISIT, VERSION 1 OF 3: SSPE (SAINT-MARC SSPE) ONLY
+                     ========================================================================== -->
                 <includeIf velocityTest="$checkinSiteSspe">
                     <div class="two-columns">
                         <div>
@@ -166,8 +173,13 @@
                         </div>
                     </div>
                 </includeIf>
+                <!-- ==========================================================================
+                     END OF TYPE OF VISIT, VERSION 1 OF 3: SSPE (SAINT-MARC SSPE) ONLY
+                     ========================================================================== -->
 
-                <!-- Cange -->
+                <!-- ==========================================================================
+                     START OF TYPE OF VISIT, VERSION 2 OF 3: CANGE ONLY
+                     ========================================================================== -->
                 <includeIf velocityTest="$checkinSiteCange">
                     <div class="two-columns">
                         <div>
@@ -364,8 +376,13 @@
                         </div>
                     </div>
                 </includeIf>
+                <!-- ==========================================================================
+                     END OF TYPE OF VISIT, VERSION 2 OF 3: CANGE ONLY
+                     ========================================================================== -->
 
-                <!-- all other sites: unchanged -->
+                <!-- ==========================================================================
+                     START OF TYPE OF VISIT, VERSION 3 OF 3: ALL OTHER SITES (NOT SSPE, NOT CANGE)
+                     ========================================================================== -->
                 <includeIf velocityTest="!$checkinSiteCange and !$checkinSiteSspe">
                     <div class="two-columns">
                         <div>
@@ -543,6 +560,9 @@
                         </div>
                     </div>
                 </includeIf>
+                <!-- ==========================================================================
+                     END OF TYPE OF VISIT, VERSION 3 OF 3: ALL OTHER SITES (NOT SSPE, NOT CANGE)
+                     ========================================================================== -->
             </fieldset>
 
             <obsgroup groupingConceptId="PIH:Payment construct">
