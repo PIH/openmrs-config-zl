@@ -1412,10 +1412,9 @@
                 <!-- Swapped answers for RT syphilis and RPR per ZL request -->
                 <render concept="CIEL:165303" message="pihcore.lab.syphilisRT" tag="syphilis-rt" answers="CIEL:1229,CIEL:1228" />
                 <render concept="CIEL:1619"   message="pihcore.lab.syphilis" tag="rpr-syphilis" answers="CIEL:703,CIEL:664" />
-                <render concept="CIEL:299"    message="VDRL" tag="syphilis-vdrl" answers="CIEL:1229,CIEL:1228" />
             </repeat>
 
-            
+            <!-- Automated RPR (units): directly below Syphilis (RPR), shown only when RPR is positive -->
             <div id="auto-syph-section">
                 <label for="auto-syph">
                     <uimessage code="pihcore.lab.autoSyphilisRPR" />
@@ -1428,6 +1427,16 @@
                     </field>
                 </span>
             </div>
+
+            <label for="syphilis-vdrl">
+                <uimessage code="VDRL"/>
+            </label>
+            <span class="small side-by-side">
+                <field>
+                    <obs id="syphilis-vdrl" style="radio"
+                         conceptId="CIEL:299" answerConceptIds="CIEL:1229,CIEL:1228" />
+                </field>
+            </span>
 
             <hr/>
             <h4 id="typhoid-section">
