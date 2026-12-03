@@ -1,7 +1,7 @@
 import { type Locator, type Page } from '@playwright/test';
-import { test, expect, birthdateYearsAgo, type CustomTestFixtures, type EntryContext } from '../../core';
+import { test as baseTest, expect, birthdateYearsAgo, type CustomTestFixtures, type EntryContext } from '../../core';
 import { CHECKIN_ENCOUNTER_TYPE_UUID } from '../../core/constants';
-import { getEncounterObs, getPatientEncounters } from '../../commands';
+import { cleanupPatient, createPatient, createVisit, getEncounterObs, getPatientEncounters } from '../../commands';
 import { EntryFormPage, VisitPage, VISIT_PAGE_URL, visitPagePath } from '../../pages';
 
 // checkin.xml v4.0: "Checkin" (Check-In encounter: type(s) of visit, payment amount, receipt number). Opened in the
@@ -10,12 +10,17 @@ import { EntryFormPage, VisitPage, VISIT_PAGE_URL, visitPagePath } from '../../p
 // action; the other Haiti sites get checkin_v3.5.xml, see _availability.e2e.md). Availability is not exercised.
 //
 // Conditions in the form, from documentation inventory (checkin.inv.md):
-//   includeIf currentAppId == 'mirebalais.liveCheckin'  :19   redirectOnSave back to the check-in app (archives :21 / :25 pick the target)
-//   ifMode VIEW include=false :32  the whole entry form (details, visit types, payment, receipt, script, <submit/>)
-//   includeIf age at encounter > 10 and female :136  "Women's health" block (7 type-of-visit checkboxes)
-//   ifMode ENTER :300 + includeIf wristband printer configured :303  "print wristband" question
-//   ifMode VIEW :331  read-only display (12 repeated typeOfVisit obs, payment, receipt): NOT tested, nobody sees it (see Visit-page display)
-// Scripts (:39-51, page load): getField('encounterDate.value').datepicker('show') pops the date picker open when the
+//   macros checkinSiteCange / checkinSiteSspe :22-23  true when the visit's location is Cange / Saint-Marc (SSPE); with no visit, when
+//     the session location or its parent is (HAI-1323)
+//   includeIf currentAppId == 'mirebalais.liveCheckin'  :27   redirectOnSave back to the check-in app (archives :29 / :33 pick the target)
+//   ifMode VIEW include=false :40  the whole entry form (details, visit types, payment, receipt, script, <submit/>)
+//   includeIf $checkinSiteSspe :97  SSPE's type-of-visit list (13 checkboxes, 2 of them only for a female over 10, :114)
+//   includeIf $checkinSiteCange :171  Cange's grouped list (24 checkboxes, the 5 of "Clinique Ambulatoire Sante Fanm" only for a female over 10, :207)
+//   includeIf neither site :369  every other site's list (unchanged by HAI-1323)
+//   includeIf age at encounter > 10 and female :418  "Women's health" block of that list (7 type-of-visit checkboxes)
+//   ifMode ENTER :583 + includeIf wristband printer configured :586  "print wristband" question
+//   ifMode VIEW :614  read-only display (12 repeated typeOfVisit obs, payment, receipt): NOT tested, nobody sees it (see Visit-page display)
+// Scripts (:47-59, page load): getField('encounterDate.value').datepicker('show') pops the date picker open when the
 //   form opens; restrictInputOnlyNumber("receiptNumber") (zl.js, see _shared) makes the receipt input type=number.
 // Required: fieldset#payment-amount-question has class="required" (Simple UI navigator: Required), the rest is optional.
 // Side effects on save: one Check-In encounter (type 55a0d3ea-...) with Type of HUM visit obs and a Payment construct
@@ -24,13 +29,35 @@ import { EntryFormPage, VisitPage, VISIT_PAGE_URL, visitPagePath } from '../../p
 //   no templateModelUrl naming the form: it is `templateModelUrl: /module/htmlformentry/encounter.json?...` (HFE's field list, not
 //   getAsHtml.action) with `shortTemplate: checkInShort.page` (a card with the type(s) of visit) and `longTemplate:
 //   defaultHtmlFormEncounterLong.page` (one label + .obs-value row per saved field: visit types, payment amount, receipt number).
-//   So the VIEW tests below assert that card and its expanded rows (VisitPage), and the form's own VIEW (ifMode VIEW :331) is
+//   So the VIEW tests below assert that card and its expanded rows (VisitPage), and the form's own VIEW (ifMode VIEW :614) is
 //   therefore not tested.
-// Not covered here: the check-in-app redirect (:19-27: needs the session attribute set by the circular app), the
-//   wristband question (:303: needs a configured wristband printer),
+// Not covered here: the check-in-app redirect (:27-37: needs the session attribute set by the circular app), the
+//   wristband question (:586: needs a configured wristband printer),
 //   provider/location/date widgets (_shared.e2e.md).
 
 const FORM = 'checkin.xml';
+const CANGE_VISIT_LOCATION_UUID = '328f68e4-0370-102d-b0e3-001ec94a0cc1';
+const SSPE_VISIT_LOCATION_UUID = '209c84cf-4cd7-4908-a946-030499c1ff75';
+const SANTE_FANM_CANGE_LOCATION_UUID = '9aab3f94-eef5-4269-83a8-97cfe0679828';
+
+// createEntryContextAt: like createEntryContext, but the visit is at the given visit location (the shared fixture uses the site's,
+// Mirebalais). The session location stays Klinik Ekstèn (Mirebalais), so these tests also show that the visit location decides.
+const test = baseTest.extend<{
+  createEntryContextAt: (visitLocationUuid: string, gender: 'M' | 'F', age: number) => Promise<EntryContext>;
+}>({
+  createEntryContextAt: async ({ api, site }, use) => {
+    const created: string[] = [];
+    await use(async (visitLocationUuid, gender, age) => {
+      const patient = await createPatient(api, site, { givenName: 'AutoCheckin', familyName: 'Tester', gender, birthdate: birthdateYearsAgo(age) });
+      created.push(patient.uuid);
+      const visitUuid = await createVisit(api, { ...site, visitLocationUuid }, patient.uuid);
+      return { patient, visitUuid };
+    });
+    for (const uuid of created) {
+      await cleanupPatient(api, uuid);
+    }
+  },
+});
 
 // Local helpers.
 const openSimple = async (page: Page, context: EntryContext, form = FORM) => {
@@ -42,6 +69,8 @@ const goToQuestion = async (page: Page, index: number) => {
   await page.locator('li.question-legend').nth(index).click();
 };
 const typeOfVisit = (page: Page) => page.locator('#type-of-visit-question input[type=checkbox]');
+// The bold group headings of the type-of-visit list
+const groupHeadings = (page: Page) => page.locator('#type-of-visit-question b > label');
 // The Check-In entry of the visit page: the collapsed card (`.row.col-12 .encounter-card-summary` is its type-of-visit line, shown
 // by checkInShort.page) and, expanded, one `p` per saved field (defaultHtmlFormEncounterLong.page: label + .obs-value).
 const CARD_VISIT_TYPE = '.row.col-12 .encounter-card-summary:visible';
@@ -55,7 +84,7 @@ const newPatient = (createEntryContext: CustomTestFixtures['createEntryContext']
   createEntryContext({ givenName: 'AutoCheckin', familyName: 'Tester', gender, birthdate: birthdateYearsAgo(age) });
 
 test.describe('checkin', () => {
-  // includeIf :136: ($patient.getAge(encounter date) > 10) && gender == 'F' adds 7 checkboxes to the 29 others
+  // includeIf :418 (sites other than SSPE and Cange): ($patient.getAge(encounter date) > 10) && gender == 'F' adds 7 checkboxes to the 29 others
   const profiles = [
     { name: 'adult woman', gender: 'F', age: 30, boxes: 36 },
     { name: '11 year old girl', gender: 'F', age: 11, boxes: 36 },
@@ -72,7 +101,7 @@ test.describe('checkin', () => {
   }
 
   test('page-load script: the date picker opens and the receipt number accepts digits only', async ({ page, createEntryContext }) => {
-    // :41 datepicker('show'), :44 restrictInputOnlyNumber
+    // :52 datepicker('show'), :55 restrictInputOnlyNumber
     const context = await newPatient(createEntryContext, 'F', 30);
     await openSimple(page, context);
     await expect(page.locator('#ui-datepicker-div')).toBeVisible();
@@ -80,7 +109,7 @@ test.describe('checkin', () => {
   });
 
   test('Save Form is refused while the required payment amount is blank', async ({ page, api, createEntryContext }) => {
-    // fieldset#payment-amount-question class="required" :266
+    // fieldset#payment-amount-question class="required" :549
     const context = await newPatient(createEntryContext, 'F', 30);
     await openSimple(page, context);
     await page.locator('#save-form').click();
@@ -127,7 +156,7 @@ test.describe('checkin', () => {
   });
 
   test('EDIT starts from the saved values and a re-save replaces the payment', async ({ page, api, createEntryContext }) => {
-    // ifMode VIEW include=false :32 also covers EDIT (Simple UI, as the registration summary's edit link opens it)
+    // ifMode VIEW include=false :40 also covers EDIT (Simple UI, as the registration summary's edit link opens it)
     const context = await newPatient(createEntryContext, 'F', 30);
     await openSimple(page, context);
     await goToQuestion(page, 1);
@@ -168,5 +197,84 @@ test.describe('checkin', () => {
     await expect(shownValue(long, 'Amount patient paid')).toHaveText(/^75(\.0)?$/);
     await expect(shownValue(long, 'Type of outpatient visit')).toHaveText('Standard outpatient visit');
     await expect(long.locator('p:visible', { hasText: 'Receipt number' })).toHaveCount(0);
+  });
+
+  // HAI-1323: SSPE and Cange get their own list; the visit's location picks it, whatever the session location
+  const siteProfiles = [
+    { site: 'SSPE', location: SSPE_VISIT_LOCATION_UUID, name: 'adult woman', gender: 'F', age: 30, boxes: 13, headings: 1 },
+    { site: 'SSPE', location: SSPE_VISIT_LOCATION_UUID, name: 'adult man', gender: 'M', age: 30, boxes: 11, headings: 1 },
+    { site: 'Cange', location: CANGE_VISIT_LOCATION_UUID, name: 'adult woman', gender: 'F', age: 30, boxes: 24, headings: 8 },
+    { site: 'Cange', location: CANGE_VISIT_LOCATION_UUID, name: '10 year old girl', gender: 'F', age: 10, boxes: 19, headings: 7 },
+    { site: 'Cange', location: CANGE_VISIT_LOCATION_UUID, name: 'adult man', gender: 'M', age: 30, boxes: 19, headings: 7 },
+  ] as const;
+
+  for (const p of siteProfiles) {
+    test(`${p.site} visit types for the ${p.name}`, async ({ page, createEntryContextAt }) => {
+      const context = await createEntryContextAt(p.location, p.gender, p.age);
+      await openSimple(page, context);
+      await expect(typeOfVisit(page)).toHaveCount(p.boxes);
+      // sections with no options for the site have no heading; every label is translated (no raw message code)
+      await expect(groupHeadings(page)).toHaveCount(p.headings);
+      await expect(page.locator('#type-of-visit-question')).not.toContainText('zl.checkin.');
+    });
+  }
+
+  test('other sites keep the v4.0 group headings', async ({ page, createEntryContext }) => {
+    const context = await newPatient(createEntryContext, 'F', 30);
+    await openSimple(page, context);
+    // Consultations chirurgicales, Santé des femmes, Interventions chirurgicales, Hospitalisation, Autres services non médicaux
+    await expect(groupHeadings(page)).toHaveCount(5);
+  });
+
+  test('a Cange check-in saves, and editing it shows the Cange list', async ({ page, api, createEntryContextAt }) => {
+    const context = await createEntryContextAt(CANGE_VISIT_LOCATION_UUID, 'M', 30);
+    await openSimple(page, context);
+    // The location list offers only the visit location's check-in locations, so the session's (Mirebalais) is not preselected
+    await page.locator('p:has-text("Location") select').selectOption({ label: 'Klinik Ekstèn' });
+    await goToQuestion(page, 1);
+    await typeOfVisit(page).nth(0).check(); // Urgences
+    await goToQuestion(page, 2);
+    await page.locator('#paymentAmount input').fill('50');
+    await page.locator('#save-form').click();
+    await page.locator('button.submitButton:visible').click();
+    await expect(page).toHaveURL(VISIT_PAGE_URL);
+    const [encounter] = await getPatientEncounters(api, context.patient.uuid);
+    const displays = (await getEncounterObs(api, encounter.uuid)).map((o) => o.display);
+    expect(displays.filter((d) => d.startsWith('Type of outpatient visit'))).toEqual(['Type of outpatient visit: Emergency visit']);
+
+    // EDIT from a session at Mirebalais: still the Cange list (19 boxes for a man), with the saved answer checked
+    const params = new URLSearchParams({
+      patientId: context.patient.uuid,
+      encounterId: encounter.uuid,
+      definitionUiResource: `file:configuration/pih/htmlforms/${FORM}`,
+      returnUrl: visitPagePath(context.visitUuid),
+    });
+    await page.goto(`htmlformentryui/htmlform/editHtmlFormWithSimpleUi.page?${params.toString()}`);
+    await expect(page.locator('#save-form')).toBeVisible();
+    await expect(typeOfVisit(page)).toHaveCount(19);
+    await expect(page.locator('#type-of-visit-question input[type=checkbox]:checked')).toHaveCount(1);
+    await expect(typeOfVisit(page).nth(0)).toBeChecked();
+  });
+
+  test('with no visit, a session at a Cange location shows the Cange list', async ({ browser, baseURL, site, api }) => {
+    // Without a visit the session location (or its parent) decides. A separate browser context with its own server session, so
+    // changing its session location leaves the shared login alone.
+    const patient = await createPatient(api, site, { givenName: 'AutoCheckin', familyName: 'Tester', gender: 'F', birthdate: birthdateYearsAgo(30) });
+    const auth = Buffer.from(`${site.api.username}:${site.api.password}`).toString('base64');
+    const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+      const session = await context.request.get('ws/rest/v1/session', { headers: { Authorization: `Basic ${auth}` } });
+      expect(session.ok()).toBeTruthy();
+      const located = await context.request.post('ws/rest/v1/session', { data: { sessionLocation: SANTE_FANM_CANGE_LOCATION_UUID } });
+      expect(located.ok()).toBeTruthy();
+      const page = await context.newPage();
+      const params = new URLSearchParams({ patientId: patient.uuid, definitionUiResource: `file:configuration/pih/htmlforms/${FORM}` });
+      await page.goto(`htmlformentryui/htmlform/enterHtmlFormWithSimpleUi.page?${params.toString()}`);
+      await expect(page.locator('#save-form')).toBeVisible();
+      await expect(typeOfVisit(page)).toHaveCount(24);
+    } finally {
+      await context.close();
+      await cleanupPatient(api, patient.uuid);
+    }
   });
 });
