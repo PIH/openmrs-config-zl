@@ -20,12 +20,13 @@
          THE TYPE-OF-VISIT QUESTION BELOW HAS THREE VERSIONS: SSPE, CANGE, AND ALL OTHER SITES.
          Which one shows is decided by the visit's location, or, when there is no visit yet, by the
          session location; either may be the site's visit location or any location below it
-         (Location.isInHierarchy checks every ancestor).
+         (Location.isInHierarchy checks every ancestor). isInHierarchy(location, root) is a static method;
+         velocity can only call it on an object, so it is called on the location being tested.
          Use velocity and/or/!, not &amp;&amp;: macro values are substituted into the form unescaped.
          ========================================================================================== -->
     <macros>
-        <macro key="checkinSiteCange" value="(($visit and $fn.location('328f68e4-0370-102d-b0e3-001ec94a0cc1').isInHierarchy($visit.visit.location, $fn.location('328f68e4-0370-102d-b0e3-001ec94a0cc1'))) or (!$visit and $fn.location('328f68e4-0370-102d-b0e3-001ec94a0cc1').isInHierarchy($sessionContext.sessionLocation, $fn.location('328f68e4-0370-102d-b0e3-001ec94a0cc1'))))"/>
-        <macro key="checkinSiteSspe" value="(($visit and $fn.location('209c84cf-4cd7-4908-a946-030499c1ff75').isInHierarchy($visit.visit.location, $fn.location('209c84cf-4cd7-4908-a946-030499c1ff75'))) or (!$visit and $fn.location('209c84cf-4cd7-4908-a946-030499c1ff75').isInHierarchy($sessionContext.sessionLocation, $fn.location('209c84cf-4cd7-4908-a946-030499c1ff75'))))"/>
+        <macro key="checkinSiteCange" value="(($visit and $visit.visit.location.isInHierarchy($visit.visit.location, $fn.location('328f68e4-0370-102d-b0e3-001ec94a0cc1'))) or (!$visit and $sessionContext.sessionLocation.isInHierarchy($sessionContext.sessionLocation, $fn.location('328f68e4-0370-102d-b0e3-001ec94a0cc1'))))"/>
+        <macro key="checkinSiteSspe" value="(($visit and $visit.visit.location.isInHierarchy($visit.visit.location, $fn.location('209c84cf-4cd7-4908-a946-030499c1ff75'))) or (!$visit and $sessionContext.sessionLocation.isInHierarchy($sessionContext.sessionLocation, $fn.location('209c84cf-4cd7-4908-a946-030499c1ff75'))))"/>
     </macros>
 
     <!-- redirect to the check-in app upon save if we are in that context -->

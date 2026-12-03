@@ -10,17 +10,17 @@ import { EntryFormPage, VisitPage, VISIT_PAGE_URL, visitPagePath } from '../../p
 // action; the other Haiti sites get checkin_v3.5.xml, see _availability.e2e.md). Availability is not exercised.
 //
 // Conditions in the form, from documentation inventory (checkin.inv.md):
-//   macros checkinSiteCange / checkinSiteSspe :27-28  true when the visit's location is Cange / Saint-Marc (SSPE) or below it; with no
+//   macros checkinSiteCange / checkinSiteSspe :28-29  true when the visit's location is Cange / Saint-Marc (SSPE) or below it; with no
 //     visit, when the session location is (Location.isInHierarchy: any ancestor) (HAI-1323)
-//   includeIf currentAppId == 'mirebalais.liveCheckin'  :32   redirectOnSave back to the check-in app (archives :34 / :38 pick the target)
-//   ifMode VIEW include=false :45  the whole entry form (details, visit types, payment, receipt, script, <submit/>)
-//   includeIf $checkinSiteSspe :104  SSPE's type-of-visit list (13 checkboxes, 2 of them only for a female over 10, :121)
-//   includeIf $checkinSiteCange :183  Cange's grouped list (24 checkboxes, the 5 of "Clinique Ambulatoire Sante Fanm" only for a female over 10, :219)
-//   includeIf neither site :386  every other site's list (unchanged by HAI-1323)
-//   includeIf age at encounter > 10 and female :435  "Women's health" block of that list (7 type-of-visit checkboxes)
-//   ifMode ENTER :603 + includeIf wristband printer configured :606  "print wristband" question
-//   ifMode VIEW :634  read-only display (12 repeated typeOfVisit obs, payment, receipt): NOT tested, nobody sees it (see Visit-page display)
-// Scripts (:52-64, page load): getField('encounterDate.value').datepicker('show') pops the date picker open when the
+//   includeIf currentAppId == 'mirebalais.liveCheckin'  :33   redirectOnSave back to the check-in app (archives :35 / :39 pick the target)
+//   ifMode VIEW include=false :46  the whole entry form (details, visit types, payment, receipt, script, <submit/>)
+//   includeIf $checkinSiteSspe :105  SSPE's type-of-visit list (13 checkboxes, 2 of them only for a female over 10, :122)
+//   includeIf $checkinSiteCange :184  Cange's grouped list (24 checkboxes, the 5 of "Clinique Ambulatoire Sante Fanm" only for a female over 10, :220)
+//   includeIf neither site :387  every other site's list (unchanged by HAI-1323)
+//   includeIf age at encounter > 10 and female :436  "Women's health" block of that list (7 type-of-visit checkboxes)
+//   ifMode ENTER :604 + includeIf wristband printer configured :607  "print wristband" question
+//   ifMode VIEW :635  read-only display (12 repeated typeOfVisit obs, payment, receipt): NOT tested, nobody sees it (see Visit-page display)
+// Scripts (:53-65, page load): getField('encounterDate.value').datepicker('show') pops the date picker open when the
 //   form opens; restrictInputOnlyNumber("receiptNumber") (zl.js, see _shared) makes the receipt input type=number.
 // Required: fieldset#payment-amount-question has class="required" (Simple UI navigator: Required), the rest is optional.
 // Side effects on save: one Check-In encounter (type 55a0d3ea-...) with Type of HUM visit obs and a Payment construct
@@ -29,10 +29,10 @@ import { EntryFormPage, VisitPage, VISIT_PAGE_URL, visitPagePath } from '../../p
 //   no templateModelUrl naming the form: it is `templateModelUrl: /module/htmlformentry/encounter.json?...` (HFE's field list, not
 //   getAsHtml.action) with `shortTemplate: checkInShort.page` (a card with the type(s) of visit) and `longTemplate:
 //   defaultHtmlFormEncounterLong.page` (one label + .obs-value row per saved field: visit types, payment amount, receipt number).
-//   So the VIEW tests below assert that card and its expanded rows (VisitPage), and the form's own VIEW (ifMode VIEW :634) is
+//   So the VIEW tests below assert that card and its expanded rows (VisitPage), and the form's own VIEW (ifMode VIEW :635) is
 //   therefore not tested.
-// Not covered here: the check-in-app redirect (:32-42: needs the session attribute set by the circular app), the
-//   wristband question (:606: needs a configured wristband printer),
+// Not covered here: the check-in-app redirect (:33-43: needs the session attribute set by the circular app), the
+//   wristband question (:607: needs a configured wristband printer),
 //   provider/location/date widgets (_shared.e2e.md).
 
 const FORM = 'checkin.xml';
@@ -84,7 +84,7 @@ const newPatient = (createEntryContext: CustomTestFixtures['createEntryContext']
   createEntryContext({ givenName: 'AutoCheckin', familyName: 'Tester', gender, birthdate: birthdateYearsAgo(age) });
 
 test.describe('checkin', () => {
-  // includeIf :435 (sites other than SSPE and Cange): ($patient.getAge(encounter date) > 10) && gender == 'F' adds 7 checkboxes to the 29 others
+  // includeIf :436 (sites other than SSPE and Cange): ($patient.getAge(encounter date) > 10) && gender == 'F' adds 7 checkboxes to the 29 others
   const profiles = [
     { name: 'adult woman', gender: 'F', age: 30, boxes: 36 },
     { name: '11 year old girl', gender: 'F', age: 11, boxes: 36 },
@@ -101,7 +101,7 @@ test.describe('checkin', () => {
   }
 
   test('page-load script: the date picker opens and the receipt number accepts digits only', async ({ page, createEntryContext }) => {
-    // :57 datepicker('show'), :60 restrictInputOnlyNumber
+    // :58 datepicker('show'), :61 restrictInputOnlyNumber
     const context = await newPatient(createEntryContext, 'F', 30);
     await openSimple(page, context);
     await expect(page.locator('#ui-datepicker-div')).toBeVisible();
@@ -109,7 +109,7 @@ test.describe('checkin', () => {
   });
 
   test('Save Form is refused while the required payment amount is blank', async ({ page, api, createEntryContext }) => {
-    // fieldset#payment-amount-question class="required" :569
+    // fieldset#payment-amount-question class="required" :570
     const context = await newPatient(createEntryContext, 'F', 30);
     await openSimple(page, context);
     await page.locator('#save-form').click();
@@ -156,7 +156,7 @@ test.describe('checkin', () => {
   });
 
   test('EDIT starts from the saved values and a re-save replaces the payment', async ({ page, api, createEntryContext }) => {
-    // ifMode VIEW include=false :45 also covers EDIT (Simple UI, as the registration summary's edit link opens it)
+    // ifMode VIEW include=false :46 also covers EDIT (Simple UI, as the registration summary's edit link opens it)
     const context = await newPatient(createEntryContext, 'F', 30);
     await openSimple(page, context);
     await goToQuestion(page, 1);
